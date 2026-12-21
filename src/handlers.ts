@@ -6,6 +6,7 @@ import { tmpdir } from "os";
 import { writeArtifactPage } from "./artifact-page.js";
 import { ensureLiveServer, addLiveDiagram, hasActiveConnections } from "./live-server.js";
 import {
+  getAppDir,
   getDiagramFilePath,
   getPreviewDir,
   saveDiagramSource,
@@ -39,6 +40,17 @@ function createErrorResponse(text: string) {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+/**
+ * Puppeteer looks for its configuration from the working directory upward and
+ * runs what it finds. The server inherits the directory the host opened, so
+ * mermaid-cli runs from the app directory instead.
+ */
+async function getMermaidCliWorkingDir(): Promise<string> {
+  const appDir = getAppDir();
+  await mkdir(appDir, { recursive: true });
+  return appDir;
+}
+
 export async function renderDiagram(options: RenderOptions, liveFilePath: string): Promise<void> {
   validateRenderOptions(options);
   const { diagram, previewId, format, theme, size } = options;
@@ -54,11 +66,12 @@ export async function renderDiagram(options: RenderOptions, liveFilePath: string
   await writeFile(inputFile, diagram, "utf-8");
 
   const args = [getMermaidCliPath(), ...buildMermaidCliArgs(inputFile, outputFile, options)];
+  const cwd = await getMermaidCliWorkingDir();
 
-  mcpLogger.debug(`Executing mermaid-cli`, { args });
+  mcpLogger.debug(`Executing mermaid-cli`, { args, cwd });
 
   try {
-    const { stderr } = await execFileAsync(process.execPath, args);
+    const { stderr } = await execFileAsync(process.execPath, args, { cwd });
     if (stderr) {
       mcpLogger.debug(`mermaid-cli stderr`, { stderr });
     }

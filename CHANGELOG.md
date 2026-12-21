@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- mermaid-cli now runs from the app directory (`~/.config/claude-mermaid`) instead of the directory the server was started in, so Puppeteer no longer loads a configuration file (`.puppeteerrc.cjs`, a `"puppeteer"` key in `package.json` and others) from the project being worked on. Set `PUPPETEER_EXECUTABLE_PATH`, or keep a Puppeteer configuration file in your home directory, to point at a custom browser
+
 ## [1.8.0] - 2026-11-21
 
 ### Added
