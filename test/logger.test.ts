@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { LogLevel, mcpLogger, webLogger, createTestLoggers } from "../src/logger.js";
 import { getLogsDir } from "../src/file-utils.js";
-import { readFile, mkdir, mkdtemp } from "fs/promises";
+import { readFile, mkdir, mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -21,12 +21,13 @@ describe("Logger", () => {
     testWebLogger = loggers.webLogger;
   });
 
-  afterAll(() => {
+  afterAll(async () => {
     if (originalLogLevel) {
       process.env.CLAUDE_MERMAID_LOG_LEVEL = originalLogLevel;
     } else {
       delete process.env.CLAUDE_MERMAID_LOG_LEVEL;
     }
+    await rm(testLogsDir, { recursive: true, force: true });
   });
 
   describe("Log Levels", () => {
@@ -65,7 +66,7 @@ describe("Logger", () => {
   describe("Log file paths", () => {
     it("should use correct directory", () => {
       const logsDir = getLogsDir();
-      expect(logsDir).toContain(".config/claude-mermaid/logs");
+      expect(logsDir).toContain(join(".config", "claude-mermaid", "logs"));
     });
 
     it("should use custom directory for test loggers", () => {

@@ -154,7 +154,7 @@ describe("handleMermaidPreview", () => {
       mode: "artifact",
     });
 
-    const pagePath = `${getPreviewDir(testPreviewId)}/artifact.html`;
+    const pagePath = join(getPreviewDir(testPreviewId), "artifact.html");
     const page = await readFile(pagePath, "utf-8");
 
     expect(result.content[0].text).toContain(`Artifact page: ${pagePath}`);

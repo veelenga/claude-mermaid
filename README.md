@@ -369,6 +369,9 @@ npm run build
 # Run tests
 npm test
 
+# Run end-to-end tests (builds, then renders with a real browser)
+npm run test:e2e
+
 # Watch mode for development
 npm run dev
 

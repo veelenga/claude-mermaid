@@ -19,6 +19,7 @@
     "start": "node build/index.js",
     "dev": "tsc --watch",
     "test": "vitest",
+    "test:e2e": "npm run build && vitest run --config vitest.e2e.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepublishOnly": "npm run build"
