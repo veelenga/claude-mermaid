@@ -22,6 +22,8 @@ import { tmpdir } from "os";
 import { join, win32 } from "path";
 import { setupTestEnv, restoreTestEnv } from "./helpers/env-helpers.js";
 
+const IS_WINDOWS = process.platform === "win32";
+
 describe("File Utilities", () => {
   beforeAll(async () => {
     await setupTestEnv();
@@ -55,7 +57,7 @@ describe("File Utilities", () => {
   describe("getPreviewDir", () => {
     it("should return path with preview_id subdirectory", () => {
       const previewDir = getPreviewDir("architecture");
-      expect(previewDir).toContain(".config/claude-mermaid/live");
+      expect(previewDir).toContain(join(".config", "claude-mermaid", "live"));
       expect(previewDir).toContain("architecture");
     });
 
@@ -171,7 +173,7 @@ describe("File Utilities", () => {
       const filePath = getDiagramFilePath("architecture", "svg");
       expect(filePath).toContain("architecture");
       expect(filePath).toContain("diagram.svg");
-      expect(filePath).toContain(".config/claude-mermaid/live");
+      expect(filePath).toContain(join(".config", "claude-mermaid", "live"));
     });
 
     it("should support different formats", () => {
@@ -187,7 +189,7 @@ describe("File Utilities", () => {
 
     it("should place files in preview_id subdirectory", () => {
       const filePath = getDiagramFilePath("architecture", "svg");
-      expect(filePath).toContain("live/architecture/diagram.svg");
+      expect(filePath).toContain(join("live", "architecture", "diagram.svg"));
     });
   });
 
@@ -282,7 +284,9 @@ describe("File Utilities", () => {
       expect(() => validateSavePath("/tmp/\0file.svg")).toThrow("Path contains null bytes");
     });
 
-    it("should reject Unix system directories", () => {
+    // path.resolve() turns these into drive-letter paths on Windows, so the
+    // Unix checks can only be exercised on a POSIX system
+    it.skipIf(IS_WINDOWS)("should reject Unix system directories", () => {
       const originalPlatform = process.platform;
       Object.defineProperty(process, "platform", { value: "linux" });
 
@@ -330,7 +334,7 @@ describe("File Utilities", () => {
       expect(() => validateSavePath("./../../output/test.svg")).not.toThrow();
     });
 
-    it("should normalize paths before validation", () => {
+    it.skipIf(IS_WINDOWS)("should normalize paths before validation", () => {
       const originalPlatform = process.platform;
       Object.defineProperty(process, "platform", { value: "linux" });
 

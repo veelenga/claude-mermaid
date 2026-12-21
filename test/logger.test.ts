@@ -66,7 +66,7 @@ describe("Logger", () => {
   describe("Log file paths", () => {
     it("should use correct directory", () => {
       const logsDir = getLogsDir();
-      expect(logsDir).toContain(".config/claude-mermaid/logs");
+      expect(logsDir).toContain(join(".config", "claude-mermaid", "logs"));
     });
 
     it("should use custom directory for test loggers", () => {

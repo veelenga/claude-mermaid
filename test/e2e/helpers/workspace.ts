@@ -4,6 +4,9 @@ import { join } from "path";
 
 const APP_NAME = "claude-mermaid";
 const WORKSPACE_PREFIX = "claude-mermaid-e2e-";
+// Best effort, with few retries: on Windows a browser that a test opened can
+// keep the app directory in use, and retries multiply at each directory level
+const CLEANUP_OPTIONS = { recursive: true, force: true, maxRetries: 2, retryDelay: 100 };
 
 export interface Workspace {
   /** Root of the workspace; everything below is removed by cleanup(). */
@@ -48,7 +51,6 @@ export async function createWorkspace(): Promise<Workspace> {
       CLAUDE_MERMAID_PREVIEW: "artifact",
     },
     previewFile: (previewId, fileName) => join(appDir, "live", previewId, fileName),
-    // Windows can hold a file briefly after the browser exits
-    cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+    cleanup: () => rm(root, CLEANUP_OPTIONS).catch(() => {}),
   };
 }
