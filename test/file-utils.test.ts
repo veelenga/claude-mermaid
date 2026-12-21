@@ -13,10 +13,13 @@ import {
   validateSavePath,
   validateTheme,
   validateFormat,
+  getAppDir,
+  getChildProcessCwd,
+  getOpenCommand,
 } from "../src/file-utils.js";
-import { unlink, mkdir, rmdir, readdir, mkdtemp, rm, writeFile } from "fs/promises";
+import { unlink, mkdir, rmdir, readdir, mkdtemp, rm, writeFile, stat } from "fs/promises";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join, win32 } from "path";
 import { setupTestEnv, restoreTestEnv } from "./helpers/env-helpers.js";
 
 describe("File Utilities", () => {
@@ -429,6 +432,66 @@ describe("File Utilities", () => {
       expect(() => validateFormat("jpg")).toThrow("Invalid format");
       expect(() => validateFormat("SVG")).toThrow("Invalid format"); // case-sensitive
       expect(() => validateFormat("svg ")).toThrow("Invalid format"); // trailing space
+    });
+  });
+
+  describe("getChildProcessCwd", () => {
+    it("should return the app directory and create it", async () => {
+      await rm(getAppDir(), { recursive: true, force: true });
+
+      const cwd = await getChildProcessCwd();
+
+      expect(cwd).toBe(getAppDir());
+      expect((await stat(cwd)).isDirectory()).toBe(true);
+    });
+
+    it("should not be the server's working directory", async () => {
+      expect(await getChildProcessCwd()).not.toBe(process.cwd());
+    });
+  });
+
+  describe("getOpenCommand", () => {
+    const url = "http://localhost:3737/flow";
+    const originalPlatform = process.platform;
+    const originalSystemRoot = process.env.SystemRoot;
+    const originalWindir = process.env.windir;
+
+    const restoreEnv = (name: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    };
+
+    afterEach(() => {
+      Object.defineProperty(process, "platform", { value: originalPlatform });
+      restoreEnv("SystemRoot", originalSystemRoot);
+      restoreEnv("windir", originalWindir);
+    });
+
+    it("should use an absolute path to cmd.exe on Windows", () => {
+      Object.defineProperty(process, "platform", { value: "win32" });
+      process.env.SystemRoot = "D:\\WinNT";
+
+      const { command, args } = getOpenCommand(url);
+
+      expect(command).toBe("D:\\WinNT\\System32\\cmd.exe");
+      expect(win32.isAbsolute(command)).toBe(true);
+      expect(args).toEqual(["/c", "start", "", url]);
+    });
+
+    it("should fall back to the default Windows directory when SystemRoot is unset", () => {
+      Object.defineProperty(process, "platform", { value: "win32" });
+      delete process.env.SystemRoot;
+      delete process.env.windir;
+
+      expect(getOpenCommand(url).command).toBe("C:\\Windows\\System32\\cmd.exe");
+    });
+
+    it("should use open on macOS and xdg-open elsewhere", () => {
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      expect(getOpenCommand(url)).toEqual({ command: "open", args: [url] });
+
+      Object.defineProperty(process, "platform", { value: "linux" });
+      expect(getOpenCommand(url)).toEqual({ command: "xdg-open", args: [url] });
     });
   });
 });

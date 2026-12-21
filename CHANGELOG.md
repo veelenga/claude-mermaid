@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Child processes now run from the app directory (`~/.config/claude-mermaid`) instead of the directory the server was started in, so nothing in the project being worked on is picked up when rendering or opening the preview:
+  - Puppeteer no longer loads a configuration file (`.puppeteerrc.cjs`, a `"puppeteer"` key in `package.json` and others) from the project. Set `PUPPETEER_EXECUTABLE_PATH`, or keep a Puppeteer configuration file in your home directory, to point at a custom browser
+  - On Windows the browser is opened with the full path to `cmd.exe`, so a `cmd.exe` in the project is never run
+
 ## [1.8.0] - 2026-11-21
 
 ### Added

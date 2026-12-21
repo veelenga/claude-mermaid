@@ -1,15 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { handleMermaidPreview, handleMermaidSave } from "../src/handlers.js";
-import { getPreviewDir, getDiagramFilePath, getDiagramOptionsPath } from "../src/file-utils.js";
+import {
+  getAppDir,
+  getPreviewDir,
+  getDiagramFilePath,
+  getDiagramOptionsPath,
+} from "../src/file-utils.js";
 import { ensureLiveServer } from "../src/live-server.js";
 import { readdir, unlink, access, writeFile, readFile } from "fs/promises";
-import { execFile } from "child_process";
+import { execFile, spawn } from "child_process";
 import { getMermaidCliPath } from "../src/mermaid-cli.js";
 import { setupTestEnvWithPreview, restoreTestEnv } from "./helpers/env-helpers.js";
 
 // Mock child_process to avoid actually running mmdc and opening browser
 vi.mock("child_process", () => ({
-  execFile: vi.fn((_file: string, args: string[], callback: Function) => {
+  execFile: vi.fn((_file: string, args: string[], ...rest: unknown[]) => {
+    const callback = rest[rest.length - 1] as Function;
     const outputIndex = args.indexOf("-o");
     if (outputIndex !== -1 && outputIndex + 1 < args.length) {
       const outputFile = args[outputIndex + 1];
@@ -220,7 +226,8 @@ describe("handleMermaidPreview", () => {
 
   it("should include stderr details in error when rendering fails", async () => {
     const mockExecFile = vi.mocked(execFile);
-    mockExecFile.mockImplementationOnce((_file: string, _args: any, callback: any) => {
+    mockExecFile.mockImplementationOnce((_file: string, _args: any, ...rest: any[]) => {
+      const callback = rest[rest.length - 1];
       const error: any = new Error("Command failed: npx mmdc");
       error.stderr = "Parse error on line 3: invalid syntax near 'graph'";
       callback(error, { stdout: "", stderr: error.stderr });
@@ -238,7 +245,8 @@ describe("handleMermaidPreview", () => {
 
   it("should show original error message when stderr is empty", async () => {
     const mockExecFile = vi.mocked(execFile);
-    mockExecFile.mockImplementationOnce((_file: string, _args: any, callback: any) => {
+    mockExecFile.mockImplementationOnce((_file: string, _args: any, ...rest: any[]) => {
+      const callback = rest[rest.length - 1];
       const error = new Error("Command failed: npx mmdc");
       callback(error, { stdout: "", stderr: "" });
     });
@@ -265,6 +273,36 @@ describe("handleMermaidPreview", () => {
     const [file, args] = mockExecFile.mock.calls[0] as [string, string[], unknown];
     expect(file).toBe(process.execPath);
     expect(args[0]).toBe(getMermaidCliPath());
+  });
+
+  it("should run mermaid-cli from the app directory, not the server's working directory", async () => {
+    const mockExecFile = vi.mocked(execFile);
+    mockExecFile.mockClear();
+
+    await handleMermaidPreview({
+      diagram: "graph TD; A-->B",
+      preview_id: testPreviewId,
+    });
+
+    const options = mockExecFile.mock.calls[0][2] as { cwd?: string };
+    expect(options.cwd).toBe(getAppDir());
+    expect(options.cwd).not.toBe(process.cwd());
+    await expect(access(options.cwd!)).resolves.toBeUndefined();
+  });
+
+  it("should open the browser from the app directory, not the server's working directory", async () => {
+    const mockSpawn = vi.mocked(spawn);
+    mockSpawn.mockClear();
+
+    await handleMermaidPreview({
+      diagram: "graph TD; A-->B",
+      preview_id: testPreviewId,
+    });
+
+    expect(mockSpawn).toHaveBeenCalledTimes(1);
+    const options = mockSpawn.mock.calls[0][2] as { cwd?: string };
+    expect(options.cwd).toBe(getAppDir());
+    expect(options.cwd).not.toBe(process.cwd());
   });
 
   it("should reject background with shell metacharacters without invoking mermaid-cli", async () => {

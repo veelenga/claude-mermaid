@@ -9,7 +9,7 @@ import { promisify } from "util";
 import { readdir, access } from "fs/promises";
 import { join } from "path";
 import { ensureLiveServer, addLiveDiagram } from "./live-server.js";
-import { getLiveDir, getOpenCommand } from "./file-utils.js";
+import { getChildProcessCwd, getLiveDir, getOpenCommand } from "./file-utils.js";
 import { FILE_NAMES } from "./constants.js";
 
 const execFileAsync = promisify(execFile);
@@ -50,7 +50,7 @@ export async function startServeMode(): Promise<void> {
 
   const { command, args } = getOpenCommand(galleryUrl);
   try {
-    await execFileAsync(command, args);
+    await execFileAsync(command, args, { cwd: await getChildProcessCwd() });
   } catch {
     console.warn(`Could not open browser automatically. Open ${galleryUrl} manually.`);
   }

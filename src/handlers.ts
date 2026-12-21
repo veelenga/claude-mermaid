@@ -6,6 +6,7 @@ import { tmpdir } from "os";
 import { writeArtifactPage } from "./artifact-page.js";
 import { ensureLiveServer, addLiveDiagram, hasActiveConnections } from "./live-server.js";
 import {
+  getChildProcessCwd,
   getDiagramFilePath,
   getPreviewDir,
   saveDiagramSource,
@@ -54,11 +55,12 @@ export async function renderDiagram(options: RenderOptions, liveFilePath: string
   await writeFile(inputFile, diagram, "utf-8");
 
   const args = [getMermaidCliPath(), ...buildMermaidCliArgs(inputFile, outputFile, options)];
+  const cwd = await getChildProcessCwd();
 
-  mcpLogger.debug(`Executing mermaid-cli`, { args });
+  mcpLogger.debug(`Executing mermaid-cli`, { args, cwd });
 
   try {
-    const { stderr } = await execFileAsync(process.execPath, args);
+    const { stderr } = await execFileAsync(process.execPath, args, { cwd });
     if (stderr) {
       mcpLogger.debug(`mermaid-cli stderr`, { stderr });
     }
@@ -86,7 +88,8 @@ async function setupLivePreview(
   if (!hasConnections) {
     mcpLogger.info(`Opening browser for new diagram: ${previewId}`, { serverUrl });
     const { command, args } = getOpenCommand(serverUrl);
-    const child = spawn(command, args, { detached: true, stdio: "ignore" });
+    const cwd = await getChildProcessCwd();
+    const child = spawn(command, args, { cwd, detached: true, stdio: "ignore" });
     child.on("error", (error) => {
       mcpLogger.warn("Failed to open browser", { error: error.message, serverUrl });
     });
