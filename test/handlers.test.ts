@@ -8,7 +8,7 @@ import {
 } from "../src/file-utils.js";
 import { ensureLiveServer } from "../src/live-server.js";
 import { readdir, unlink, access, writeFile, readFile } from "fs/promises";
-import { execFile } from "child_process";
+import { execFile, spawn } from "child_process";
 import { getMermaidCliPath } from "../src/mermaid-cli.js";
 import { setupTestEnvWithPreview, restoreTestEnv } from "./helpers/env-helpers.js";
 
@@ -288,6 +288,21 @@ describe("handleMermaidPreview", () => {
     expect(options.cwd).toBe(getAppDir());
     expect(options.cwd).not.toBe(process.cwd());
     await expect(access(options.cwd!)).resolves.toBeUndefined();
+  });
+
+  it("should open the browser from the app directory, not the server's working directory", async () => {
+    const mockSpawn = vi.mocked(spawn);
+    mockSpawn.mockClear();
+
+    await handleMermaidPreview({
+      diagram: "graph TD; A-->B",
+      preview_id: testPreviewId,
+    });
+
+    expect(mockSpawn).toHaveBeenCalledTimes(1);
+    const options = mockSpawn.mock.calls[0][2] as { cwd?: string };
+    expect(options.cwd).toBe(getAppDir());
+    expect(options.cwd).not.toBe(process.cwd());
   });
 
   it("should reject background with shell metacharacters without invoking mermaid-cli", async () => {

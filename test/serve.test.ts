@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("child_process", () => ({
-  execFile: vi.fn((_cmd: string, _args: string[], cb: Function) => cb(null)),
+  execFile: vi.fn((_cmd: string, _args: string[], ...rest: unknown[]) =>
+    (rest[rest.length - 1] as Function)(null)
+  ),
 }));
 
 vi.mock("fs/promises", async (importOriginal) => {
@@ -10,6 +12,7 @@ vi.mock("fs/promises", async (importOriginal) => {
     ...actual,
     readdir: vi.fn(),
     access: vi.fn(),
+    mkdir: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -19,6 +22,8 @@ vi.mock("../src/live-server.js", () => ({
 }));
 
 import { readdir, access } from "fs/promises";
+import { execFile } from "child_process";
+import { getAppDir } from "../src/file-utils.js";
 import { ensureLiveServer, addLiveDiagram } from "../src/live-server.js";
 import { startServeMode } from "../src/serve.js";
 
@@ -39,6 +44,16 @@ describe("startServeMode", () => {
     await startServeMode();
 
     expect(mockEnsureLiveServer).toHaveBeenCalled();
+  });
+
+  it("opens the browser from the app directory, not the current directory", async () => {
+    mockReaddir.mockResolvedValue([] as any);
+
+    await startServeMode();
+
+    const options = vi.mocked(execFile).mock.calls[0][2] as { cwd?: string };
+    expect(options.cwd).toBe(getAppDir());
+    expect(options.cwd).not.toBe(process.cwd());
   });
 
   it("registers existing diagrams that have an SVG file", async () => {

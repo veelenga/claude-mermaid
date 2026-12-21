@@ -1,5 +1,5 @@
-import { readdir, unlink, readFile, writeFile, rmdir } from "fs/promises";
-import { join, resolve } from "path";
+import { mkdir, readdir, unlink, readFile, writeFile, rmdir } from "fs/promises";
+import { join, resolve, win32 } from "path";
 import { tmpdir } from "os";
 import {
   APP_NAME,
@@ -26,6 +26,19 @@ export function getConfigDir(): string {
 
 export function getAppDir(): string {
   return join(getConfigDir(), APP_NAME);
+}
+
+/**
+ * Working directory for child processes. The server inherits the directory the
+ * host opened, and a program started there can pick up configuration or
+ * executables from it: Puppeteer loads its configuration from the working
+ * directory upward, and Windows looks for a bare program name there before
+ * PATH. Child processes run from the app directory instead.
+ */
+export async function getChildProcessCwd(): Promise<string> {
+  const appDir = getAppDir();
+  await mkdir(appDir, { recursive: true });
+  return appDir;
 }
 
 export function getLiveDir(): string {
@@ -224,12 +237,23 @@ export interface OpenCommand {
   args: string[];
 }
 
+const WINDOWS_DEFAULT_SYSTEM_ROOT = "C:\\Windows";
+
+/**
+ * Absolute path to cmd.exe. Windows searches the working directory for a bare
+ * program name before PATH, so the name alone could resolve to a file there.
+ */
+function getWindowsCommandInterpreter(): string {
+  const systemRoot = process.env.SystemRoot || process.env.windir || WINDOWS_DEFAULT_SYSTEM_ROOT;
+  return win32.join(systemRoot, "System32", "cmd.exe");
+}
+
 export function getOpenCommand(url: string): OpenCommand {
   switch (process.platform) {
     case "darwin":
       return { command: "open", args: [url] };
     case "win32":
-      return { command: "cmd.exe", args: ["/c", "start", "", url] };
+      return { command: getWindowsCommandInterpreter(), args: ["/c", "start", "", url] };
     default:
       return { command: "xdg-open", args: [url] };
   }
