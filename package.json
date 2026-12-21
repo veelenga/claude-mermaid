@@ -15,8 +15,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "clean": "node -e \"require('fs').rmSync('build', { recursive: true, force: true })\"",
-    "build": "npm run clean && tsc && cp -r src/preview build/ && chmod +x build/index.js",
+    "prebuild": "rm -rf build",
+    "build": "tsc && cp -r src/preview build/ && chmod +x build/index.js",
     "start": "node build/index.js",
     "dev": "tsc --watch",
     "test": "vitest",
