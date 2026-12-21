@@ -31,6 +31,9 @@ export const DIR_NAMES = {
   PREVIEW: "preview",
 } as const;
 
+// Prefix of the per-render directory created under the system temp directory
+export const RENDER_TEMP_DIR_PREFIX = "claude-mermaid-";
+
 // ===== Template Files =====
 export const TEMPLATE_FILES = {
   LAYOUT: "layout.html",

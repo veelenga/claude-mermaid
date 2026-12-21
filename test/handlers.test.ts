@@ -8,8 +8,12 @@ import {
 } from "../src/file-utils.js";
 import { ensureLiveServer } from "../src/live-server.js";
 import { readdir, unlink, access, writeFile, readFile } from "fs/promises";
+import { existsSync, readFileSync, statSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { basename, dirname, join } from "path";
 import { execFile, spawn } from "child_process";
 import { getMermaidCliPath } from "../src/mermaid-cli.js";
+import { RENDER_TEMP_DIR_PREFIX } from "../src/constants.js";
 import { setupTestEnvWithPreview, restoreTestEnv } from "./helpers/env-helpers.js";
 
 // Mock child_process to avoid actually running mmdc and opening browser
@@ -288,6 +292,71 @@ describe("handleMermaidPreview", () => {
     expect(options.cwd).toBe(getAppDir());
     expect(options.cwd).not.toBe(process.cwd());
     await expect(access(options.cwd!)).resolves.toBeUndefined();
+  });
+
+  describe("render temp directory", () => {
+    const LEGACY_SHARED_TEMP_DIR = join(tmpdir(), "claude-mermaid");
+    const OWNER_ONLY_MODE = 0o700;
+    const PERMISSION_BITS = 0o777;
+
+    const renderTempDir = (callIndex: number): string => {
+      const args = vi.mocked(execFile).mock.calls[callIndex][1] as string[];
+      return dirname(args[args.indexOf("-i") + 1]);
+    };
+
+    beforeEach(() => {
+      vi.mocked(execFile).mockClear();
+    });
+
+    it("should render in a private directory and remove it afterwards", async () => {
+      const diagram = "graph TD; A-->B";
+      let seen: { mode: number; source: string } | undefined;
+      vi.mocked(execFile).mockImplementationOnce((_file: string, args: any, ...rest: any[]) => {
+        const inputFile = args[args.indexOf("-i") + 1];
+        seen = {
+          mode: statSync(dirname(inputFile)).mode & PERMISSION_BITS,
+          source: readFileSync(inputFile, "utf-8"),
+        };
+        writeFileSync(args[args.indexOf("-o") + 1], "<svg>test</svg>", "utf-8");
+        rest[rest.length - 1](null, { stdout: "", stderr: "" });
+        return undefined as any;
+      });
+
+      const result = await handleMermaidPreview({ diagram, preview_id: testPreviewId });
+
+      const tempDir = renderTempDir(0);
+      expect(result.isError).toBeUndefined();
+      expect(dirname(tempDir)).toBe(tmpdir());
+      expect(basename(tempDir).startsWith(RENDER_TEMP_DIR_PREFIX)).toBe(true);
+      expect(tempDir).not.toBe(LEGACY_SHARED_TEMP_DIR);
+      expect(seen?.source).toBe(diagram);
+      if (process.platform !== "win32") {
+        expect(seen?.mode).toBe(OWNER_ONLY_MODE);
+      }
+      expect(existsSync(tempDir)).toBe(false);
+    });
+
+    it("should use a different directory for each render", async () => {
+      await handleMermaidPreview({ diagram: "graph TD; A-->B", preview_id: testPreviewId });
+      await handleMermaidPreview({ diagram: "graph TD; A-->C", preview_id: testPreviewId });
+
+      expect(renderTempDir(0)).not.toBe(renderTempDir(1));
+    });
+
+    it("should remove the directory when rendering fails", async () => {
+      vi.mocked(execFile).mockImplementationOnce((_file: string, _args: any, ...rest: any[]) => {
+        rest[rest.length - 1](new Error("Command failed"), { stdout: "", stderr: "" });
+        return undefined as any;
+      });
+
+      const result = await handleMermaidPreview({
+        diagram: "invalid diagram syntax",
+        preview_id: testPreviewId,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(existsSync(renderTempDir(0))).toBe(false);
+    });
   });
 
   it("should open the browser from the app directory, not the server's working directory", async () => {
