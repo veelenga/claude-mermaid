@@ -118,22 +118,32 @@ describe("File Utilities", () => {
   describe("getConfigDir precedence", () => {
     let originalXdg: string | undefined;
     let originalHomeLocal: string | undefined;
+    let createdDirs: string[];
+
+    const makeTempDir = async (prefix: string): Promise<string> => {
+      const dir = await mkdtemp(join(tmpdir(), prefix));
+      createdDirs.push(dir);
+      return dir;
+    };
 
     beforeEach(() => {
       originalXdg = process.env.XDG_CONFIG_HOME;
       originalHomeLocal = process.env.HOME;
+      createdDirs = [];
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       if (originalXdg === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = originalXdg;
 
       if (originalHomeLocal === undefined) delete process.env.HOME;
       else process.env.HOME = originalHomeLocal;
+
+      await Promise.all(createdDirs.map((dir) => rm(dir, { recursive: true, force: true })));
     });
 
     it("should prefer XDG_CONFIG_HOME when set", async () => {
-      const xdgDir = await mkdtemp(join(tmpdir(), "claude-mermaid-xdg-"));
+      const xdgDir = await makeTempDir("claude-mermaid-xdg-");
       process.env.XDG_CONFIG_HOME = xdgDir;
 
       const cfg = getConfigDir();
@@ -145,7 +155,7 @@ describe("File Utilities", () => {
 
     it("should fallback to HOME/.config when XDG unset", async () => {
       delete process.env.XDG_CONFIG_HOME;
-      const tempHome = await mkdtemp(join(tmpdir(), "claude-mermaid-home-"));
+      const tempHome = await makeTempDir("claude-mermaid-home-");
       process.env.HOME = tempHome;
 
       const cfg = getConfigDir();
