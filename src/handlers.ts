@@ -1,6 +1,6 @@
 import { execFile, spawn } from "child_process";
 import { promisify } from "util";
-import { writeFile, mkdir, copyFile, access } from "fs/promises";
+import { writeFile, mkdir, mkdtemp, rm, copyFile, access } from "fs/promises";
 import { join, dirname } from "path";
 import { tmpdir } from "os";
 import { writeArtifactPage } from "./artifact-page.js";
@@ -27,6 +27,7 @@ import {
   DEFAULT_FORMAT,
   DEFAULT_PREVIEW_MODE,
   PREVIEW_MODE,
+  RENDER_TEMP_DIR_PREFIX,
   type PreviewMode,
 } from "./constants.js";
 
@@ -40,39 +41,58 @@ function createErrorResponse(text: string) {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+/**
+ * Runs a render in its own temp directory, readable by the current user only,
+ * and removes it afterwards. A fixed directory under the system temp directory
+ * is shared between users on some systems: another user could create it first
+ * and place files or links at the paths a render is about to use.
+ */
+async function withRenderTempDir<T>(run: (tempDir: string) => Promise<T>): Promise<T> {
+  const tempDir = await mkdtemp(join(tmpdir(), RENDER_TEMP_DIR_PREFIX));
+  try {
+    return await run(tempDir);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true }).catch((error) => {
+      mcpLogger.warn("Failed to remove render temp directory", {
+        tempDir,
+        error: errorMessage(error),
+      });
+    });
+  }
+}
+
 export async function renderDiagram(options: RenderOptions, liveFilePath: string): Promise<void> {
   validateRenderOptions(options);
   const { diagram, previewId, format, theme, size } = options;
 
   mcpLogger.info(`Rendering diagram: ${previewId}`, { format, theme, size });
 
-  const tempDir = join(tmpdir(), "claude-mermaid");
-  await mkdir(tempDir, { recursive: true });
+  await withRenderTempDir(async (tempDir) => {
+    const inputFile = join(tempDir, `diagram-${previewId}.mmd`);
+    const outputFile = join(tempDir, `diagram-${previewId}.${format}`);
 
-  const inputFile = join(tempDir, `diagram-${previewId}.mmd`);
-  const outputFile = join(tempDir, `diagram-${previewId}.${format}`);
+    await writeFile(inputFile, diagram, "utf-8");
 
-  await writeFile(inputFile, diagram, "utf-8");
+    const args = [getMermaidCliPath(), ...buildMermaidCliArgs(inputFile, outputFile, options)];
+    const cwd = await getChildProcessCwd();
 
-  const args = [getMermaidCliPath(), ...buildMermaidCliArgs(inputFile, outputFile, options)];
-  const cwd = await getChildProcessCwd();
+    mcpLogger.debug(`Executing mermaid-cli`, { args, cwd });
 
-  mcpLogger.debug(`Executing mermaid-cli`, { args, cwd });
-
-  try {
-    const { stderr } = await execFileAsync(process.execPath, args, { cwd });
-    if (stderr) {
-      mcpLogger.debug(`mermaid-cli stderr`, { stderr });
+    try {
+      const { stderr } = await execFileAsync(process.execPath, args, { cwd });
+      if (stderr) {
+        mcpLogger.debug(`mermaid-cli stderr`, { stderr });
+      }
+      await copyFile(outputFile, liveFilePath);
+      mcpLogger.info(`Diagram rendered successfully: ${previewId}`);
+    } catch (error) {
+      const message = errorMessage(error);
+      const stderrValue = error instanceof Error && "stderr" in error ? (error as any).stderr : "";
+      const stderr = stderrValue ? `\n${stderrValue}` : "";
+      mcpLogger.error(`Diagram rendering failed: ${previewId}`, { error: message });
+      throw new Error(`${message}${stderr}`);
     }
-    await copyFile(outputFile, liveFilePath);
-    mcpLogger.info(`Diagram rendered successfully: ${previewId}`);
-  } catch (error) {
-    const message = errorMessage(error);
-    const stderrValue = error instanceof Error && "stderr" in error ? (error as any).stderr : "";
-    const stderr = stderrValue ? `\n${stderrValue}` : "";
-    mcpLogger.error(`Diagram rendering failed: ${previewId}`, { error: message });
-    throw new Error(`${message}${stderr}`);
-  }
+  });
 }
 
 async function setupLivePreview(
