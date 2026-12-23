@@ -7,7 +7,7 @@ import {
   getDiagramOptionsPath,
 } from "../src/file-utils.js";
 import { ensureLiveServer } from "../src/live-server.js";
-import { readdir, unlink, access, writeFile, readFile } from "fs/promises";
+import { readdir, unlink, access, writeFile, readFile, utimes } from "fs/promises";
 import { existsSync, readFileSync, statSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { basename, dirname, join } from "path";
@@ -485,6 +485,46 @@ describe("handleMermaidSave", () => {
     const pngPath = getDiagramFilePath(testPreviewId, "png");
     await access(pngPath);
     await unlink(pngPath);
+  });
+
+  it.each([
+    ["svg", "png"],
+    ["png", "svg"],
+    ["pdf", "svg"],
+  ])("should re-render a %s that is older than a later %s preview", async (saved, previewed) => {
+    const stalePath = getDiagramFilePath(testPreviewId, saved);
+    await writeFile(stalePath, "stale");
+    await utimes(stalePath, new Date(0), new Date(1000));
+    await handleMermaidPreview({
+      diagram: "graph LR; New-->Diagram",
+      preview_id: testPreviewId,
+      format: previewed,
+    });
+    vi.mocked(execFile).mockClear();
+
+    const args = {
+      save_path: `/tmp/test-stale.${saved}`,
+      preview_id: testPreviewId,
+      format: saved,
+    };
+    await handleMermaidSave(args);
+    await handleMermaidSave(args);
+
+    expect(await readFile(args.save_path, "utf-8")).not.toBe("stale");
+    // The second save reuses the file the first one rendered
+    expect(execFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("should copy the previewed file without rendering it again", async () => {
+    vi.mocked(execFile).mockClear();
+
+    const result = await handleMermaidSave({
+      save_path: "/tmp/test-diagram.svg",
+      preview_id: testPreviewId,
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(execFile).not.toHaveBeenCalled();
   });
 
   it("should reject invalid format without invoking mermaid-cli", async () => {
