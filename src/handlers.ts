@@ -1,6 +1,6 @@
 import { execFile, spawn } from "child_process";
 import { promisify } from "util";
-import { writeFile, mkdir, mkdtemp, rm, copyFile, access } from "fs/promises";
+import { writeFile, mkdir, mkdtemp, rm, copyFile, stat } from "fs/promises";
 import { join, dirname } from "path";
 import { tmpdir } from "os";
 import { writeArtifactPage } from "./artifact-page.js";
@@ -23,12 +23,14 @@ import { buildMermaidCliArgs, getMermaidCliPath } from "./mermaid-cli.js";
 import { resolvePreviewMode } from "./preview-mode.js";
 import type { RenderOptions } from "./types.js";
 import {
+  ALLOWED_FORMATS,
   DEFAULT_DIAGRAM_OPTIONS,
   DEFAULT_FORMAT,
   DEFAULT_PREVIEW_MODE,
   PREVIEW_MODE,
   RENDER_TEMP_DIR_PREFIX,
   type PreviewMode,
+  type DiagramFormat,
 } from "./constants.js";
 
 const execFileAsync = promisify(execFile);
@@ -222,6 +224,23 @@ export async function handleMermaidPreview(
   }
 }
 
+/**
+ * A preview writes only its own format, so a rendered file is out of date once
+ * another format of the same diagram is newer than it.
+ */
+async function isRenderCurrent(previewId: string, format: DiagramFormat): Promise<boolean> {
+  const times = await Promise.all(
+    ALLOWED_FORMATS.map((each) =>
+      stat(getDiagramFilePath(previewId, each)).then(
+        (stats) => stats.mtimeMs,
+        () => 0
+      )
+    )
+  );
+  const own = times[ALLOWED_FORMATS.indexOf(format)];
+  return own > 0 && own >= Math.max(...times);
+}
+
 export async function handleMermaidSave(args: any) {
   const savePath = args.save_path as string;
   const previewId = args.preview_id as string;
@@ -254,9 +273,7 @@ export async function handleMermaidSave(args: any) {
   try {
     const liveFilePath = getDiagramFilePath(previewId, format);
 
-    try {
-      await access(liveFilePath);
-    } catch {
+    if (!(await isRenderCurrent(previewId, format as DiagramFormat))) {
       const diagram = await loadDiagramSource(previewId);
       const options = await loadDiagramOptions(previewId);
       await renderDiagram({ ...options, diagram, previewId, format }, liveFilePath);

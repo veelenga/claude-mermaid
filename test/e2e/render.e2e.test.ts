@@ -91,6 +91,24 @@ describe("claude-mermaid server (end to end)", () => {
       const saved = await readFile(join(workspace.projectDir, "docs", "diagram.svg"), "utf-8");
       expect(saved).toContain("<svg");
     });
+
+    it("saves the latest diagram after a preview in another format", async () => {
+      const server = await start();
+      const save = (name: string) =>
+        server.callTool("mermaid_save", {
+          save_path: name,
+          preview_id: PREVIEW_ID,
+          format: "png",
+        });
+      const saved = (name: string) => readFile(join(workspace.projectDir, name));
+
+      await preview(server, { format: "png" });
+      await save("first.png");
+      await preview(server, { diagram: "graph LR; Changed-->Again-->More" });
+      await save("second.png");
+
+      expect((await saved("second.png")).equals(await saved("first.png"))).toBe(false);
+    });
   });
 
   describe("files in the working directory", () => {

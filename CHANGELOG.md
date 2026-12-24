@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `mermaid_save` no longer saves an outdated file after the diagram, theme or size was previewed again in another format
+
 ## [1.8.1] - 2026-12-21
 
 ### Security
