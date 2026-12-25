@@ -502,6 +502,24 @@ describe("handleMermaidSave", () => {
     expect(mockExecFile).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an extension of another format", "test-diagram.png"],
+    ["no extension", "test-diagram"],
+    ["a dotfile name", ".profile"],
+    ["a trailing extension of another kind", "test-diagram.svg.sh"],
+  ])("should not save to a path with %s", async (_label, fileName) => {
+    const savePath = join(tmpdir(), `claude-mermaid-save-${Date.now()}`, fileName);
+
+    const result = await handleMermaidSave({
+      save_path: savePath,
+      preview_id: testPreviewId,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid save path: Path must end with ".svg"');
+    expect(existsSync(dirname(savePath))).toBe(false);
+  });
+
   it("should not re-render with tampered stored options", async () => {
     const mockExecFile = vi.mocked(execFile);
     mockExecFile.mockClear();

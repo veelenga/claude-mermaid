@@ -89,11 +89,11 @@ The server exposes exactly two tools.
 
 ### mermaid_save — save the current diagram to a path
 
-| Parameter    | Type   | Default  | Description                                                            |
-| ------------ | ------ | -------- | ---------------------------------------------------------------------- |
-| `save_path`  | string | required | Destination path, e.g. `./docs/diagram.svg`.                           |
-| `preview_id` | string | required | Must match the `preview_id` used in `mermaid_preview`.                 |
-| `format`     | string | `svg`    | One of `svg`, `png`, `pdf`. Rendered on demand if no working file yet. |
+| Parameter    | Type   | Default  | Description                                                                     |
+| ------------ | ------ | -------- | ------------------------------------------------------------------------------- |
+| `save_path`  | string | required | Destination path, e.g. `./docs/diagram.svg`. Its extension must match `format`. |
+| `preview_id` | string | required | Must match the `preview_id` used in `mermaid_preview`.                          |
+| `format`     | string | `svg`    | One of `svg`, `png`, `pdf`. Rendered on demand if no working file yet.          |
 
 ## FAQ
 

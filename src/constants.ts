@@ -102,7 +102,9 @@ export const PREVIEW_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const BACKGROUND_REGEX =
   /^(?:[a-zA-Z]+|#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.,%\s]+\s*\))$/;
 
-// ===== System Paths (Security) =====
+// ===== System Paths =====
+// Directories a save is refused in. The list catches mistakes and is not a
+// security boundary: the operating system decides what the user can write.
 export const UNIX_SYSTEM_PATHS = [
   "/etc",
   "/bin",
@@ -114,7 +116,11 @@ export const UNIX_SYSTEM_PATHS = [
   "/proc",
 ] as const;
 
-export const WINDOWS_SYSTEM_PATHS = ["C:\\Windows", "C:\\Program Files"] as const;
+export const WINDOWS_SYSTEM_PATHS = [
+  "C:\\Windows",
+  "C:\\Program Files",
+  "C:\\Program Files (x86)",
+] as const;
 
 // ===== WebSocket Messages =====
 export const WS_MESSAGES = {
