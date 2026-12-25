@@ -134,7 +134,9 @@ const TOOL_DEFINITIONS: Tool[] = [
       properties: {
         save_path: {
           type: "string",
-          description: "Path to save the diagram file (e.g., './docs/diagram.svg')",
+          description:
+            "Path to save the diagram file (e.g., './docs/diagram.svg'). " +
+            "Its extension must match the format.",
         },
         preview_id: {
           type: "string",

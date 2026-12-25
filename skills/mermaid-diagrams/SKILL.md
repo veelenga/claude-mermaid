@@ -37,7 +37,7 @@ Always use this when creating or updating diagrams:
 
 Use after the diagram is finalized:
 
-- `save_path`: Where to save (e.g., `./docs/diagram.svg`)
+- `save_path`: Where to save (e.g., `./docs/diagram.svg`). Its extension must match `format`
 - `preview_id`: Must match the preview ID used earlier
 - `format`: Must match format from preview
 

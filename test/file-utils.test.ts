@@ -11,6 +11,7 @@ import {
   getConfigDir,
   validateBackground,
   validateSavePath,
+  validateSaveExtension,
   validateTheme,
   validateFormat,
   getAppDir,
@@ -21,8 +22,6 @@ import { unlink, mkdir, rmdir, readdir, mkdtemp, rm, writeFile, stat } from "fs/
 import { tmpdir } from "os";
 import { join, win32 } from "path";
 import { setupTestEnv, restoreTestEnv } from "./helpers/env-helpers.js";
-
-const IS_WINDOWS = process.platform === "win32";
 
 describe("File Utilities", () => {
   beforeAll(async () => {
@@ -268,6 +267,17 @@ describe("File Utilities", () => {
   });
 
   describe("validateSavePath", () => {
+    const SYSTEM_DIRECTORY_ERROR = "Cannot write to system directories";
+    const originalPlatform = process.platform;
+
+    const setPlatform = (platform: NodeJS.Platform) => {
+      Object.defineProperty(process, "platform", { value: platform });
+    };
+
+    afterEach(() => {
+      setPlatform(originalPlatform);
+    });
+
     it("should allow valid relative paths", () => {
       expect(() => validateSavePath("./diagrams/test.svg")).not.toThrow();
       expect(() => validateSavePath("docs/diagram.png")).not.toThrow();
@@ -282,40 +292,6 @@ describe("File Utilities", () => {
     it("should reject paths with null bytes", () => {
       expect(() => validateSavePath("diagram\0.svg")).toThrow("Path contains null bytes");
       expect(() => validateSavePath("/tmp/\0file.svg")).toThrow("Path contains null bytes");
-    });
-
-    // path.resolve() turns these into drive-letter paths on Windows, so the
-    // Unix checks can only be exercised on a POSIX system
-    it.skipIf(IS_WINDOWS)("should reject Unix system directories", () => {
-      const originalPlatform = process.platform;
-      Object.defineProperty(process, "platform", { value: "linux" });
-
-      expect(() => validateSavePath("/etc/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/bin/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/sbin/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/usr/bin/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/usr/sbin/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/boot/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/sys/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-      expect(() => validateSavePath("/proc/diagram.svg")).toThrow(
-        "Cannot write to system directories"
-      );
-
-      Object.defineProperty(process, "platform", { value: originalPlatform });
     });
 
     it("should allow paths in user directories", () => {
@@ -334,16 +310,102 @@ describe("File Utilities", () => {
       expect(() => validateSavePath("./../../output/test.svg")).not.toThrow();
     });
 
-    it.skipIf(IS_WINDOWS)("should normalize paths before validation", () => {
-      const originalPlatform = process.platform;
-      Object.defineProperty(process, "platform", { value: "linux" });
+    describe("on Unix", () => {
+      beforeEach(() => {
+        setPlatform("linux");
+      });
 
-      // Path traversal that tries to reach /etc
-      expect(() => validateSavePath("/tmp/../etc/passwd")).toThrow(
-        "Cannot write to system directories"
+      it.each([
+        "/etc/diagram.svg",
+        "/bin/diagram.svg",
+        "/sbin/diagram.svg",
+        "/usr/bin/diagram.svg",
+        "/usr/sbin/diagram.svg",
+        "/boot/diagram.svg",
+        "/sys/diagram.svg",
+        "/proc/diagram.svg",
+        "/etc/nested/dir/diagram.svg",
+        "/etc",
+      ])("should reject the system path %s", (savePath) => {
+        expect(() => validateSavePath(savePath)).toThrow(SYSTEM_DIRECTORY_ERROR);
+      });
+
+      it("should normalize paths before validation", () => {
+        expect(() => validateSavePath("/tmp/../etc/passwd")).toThrow(SYSTEM_DIRECTORY_ERROR);
+      });
+
+      it.each([
+        "/etcetera/diagram.svg",
+        "/binaries/diagram.svg",
+        "/bootstrap/diagram.svg",
+        "/system/diagram.svg",
+        "/procedures/diagram.svg",
+        "/usr/binary/diagram.svg",
+      ])("should allow %s, which only shares a prefix with a system directory", (savePath) => {
+        expect(() => validateSavePath(savePath)).not.toThrow();
+      });
+    });
+
+    describe("on Windows", () => {
+      beforeEach(() => {
+        setPlatform("win32");
+      });
+
+      it.each([
+        "C:\\Windows\\System32\\diagram.svg",
+        "C:\\Program Files\\App\\diagram.svg",
+        "C:\\Program Files (x86)\\App\\diagram.svg",
+        "C:/Windows/diagram.svg",
+        "C:\\Users\\..\\Windows\\diagram.svg",
+        "C:\\Windows",
+      ])("should reject the system path %s", (savePath) => {
+        expect(() => validateSavePath(savePath)).toThrow(SYSTEM_DIRECTORY_ERROR);
+      });
+
+      it.each([
+        "c:\\windows\\system32\\diagram.svg",
+        "C:\\WINDOWS\\diagram.svg",
+        "c:\\program files\\App\\diagram.svg",
+      ])("should reject %s whatever the letter case", (savePath) => {
+        expect(() => validateSavePath(savePath)).toThrow(SYSTEM_DIRECTORY_ERROR);
+      });
+
+      it.each([
+        "C:\\Windows.old\\diagram.svg",
+        "C:\\ProgramData\\diagram.svg",
+        "C:\\Program Files Backup\\diagram.svg",
+        "C:\\Users\\john\\diagram.svg",
+        "D:\\projects\\diagram.svg",
+      ])("should allow %s", (savePath) => {
+        expect(() => validateSavePath(savePath)).not.toThrow();
+      });
+    });
+  });
+
+  describe("validateSaveExtension", () => {
+    it.each([
+      ["./docs/diagram.svg", "svg"],
+      ["/tmp/diagram.png", "png"],
+      ["diagram.pdf", "pdf"],
+      ["diagram.SVG", "svg"],
+      ["release.v2.svg", "svg"],
+    ])("should accept %s for the %s format", (savePath, format) => {
+      expect(() => validateSaveExtension(savePath, format)).not.toThrow();
+    });
+
+    it.each([
+      ["./docs/diagram.png", "svg"],
+      ["diagram.svg", "pdf"],
+      ["diagram", "svg"],
+      ["/home/user/.zshrc", "svg"],
+      [".git/hooks/pre-commit", "svg"],
+      ["diagram.svg.sh", "svg"],
+      ["diagram.svg.", "svg"],
+      ["svg", "svg"],
+    ])("should reject %s for the %s format", (savePath, format) => {
+      expect(() => validateSaveExtension(savePath, format)).toThrow(
+        `Path must end with ".${format}"`
       );
-
-      Object.defineProperty(process, "platform", { value: originalPlatform });
     });
   });
 

@@ -1,5 +1,5 @@
 import { mkdir, readdir, unlink, readFile, writeFile, rmdir } from "fs/promises";
-import { join, resolve, win32 } from "path";
+import { join, posix, win32 } from "path";
 import { tmpdir } from "os";
 import {
   APP_NAME,
@@ -201,34 +201,71 @@ export async function deleteDiagram(previewId: string): Promise<void> {
   }
 }
 
+const PARENT_DIRECTORY = "..";
+
+type PlatformPath = typeof posix;
+
 /**
- * Validates a save path to prevent path traversal and writing to sensitive locations
- * @param savePath - The path where the user wants to save the file
- * @throws Error if the path is invalid or dangerous
+ * Path rules of the platform the server runs on. Chosen from process.platform
+ * so both sets of rules stay testable on any machine.
+ */
+function getPlatformPath(): PlatformPath {
+  return process.platform === "win32" ? win32 : posix;
+}
+
+function getSystemPaths(): readonly string[] {
+  return process.platform === "win32" ? WINDOWS_SYSTEM_PATHS : UNIX_SYSTEM_PATHS;
+}
+
+/**
+ * Whether target is the directory itself or lies inside it. Comparing whole
+ * path segments keeps a sibling that shares a prefix (/etcetera next to /etc)
+ * out, and the Windows rules ignore letter case.
+ */
+function isInsideDirectory(directory: string, target: string, pathApi: PlatformPath): boolean {
+  const relativePath = pathApi.relative(directory, target);
+  const leavesDirectory =
+    relativePath === PARENT_DIRECTORY || relativePath.startsWith(PARENT_DIRECTORY + pathApi.sep);
+  return !leavesDirectory && !pathApi.isAbsolute(relativePath);
+}
+
+/**
+ * Refuses a save into a well-known system directory, which is almost always a
+ * mistake. This is not a security boundary: the server writes with the current
+ * user's permissions, links are not resolved, and the list is not exhaustive.
+ * @throws Error if the path contains a null byte or points into a system directory
  */
 export function validateSavePath(savePath: string): void {
-  // Check for null bytes (potential security issue)
   if (savePath.includes("\0")) {
     throw new Error("Path contains null bytes");
   }
 
-  // Resolve to absolute path
-  const absolutePath = resolve(savePath);
+  const pathApi = getPlatformPath();
+  const absolutePath = pathApi.resolve(savePath);
+  const isSystemPath = getSystemPaths().some((systemPath) =>
+    isInsideDirectory(systemPath, absolutePath, pathApi)
+  );
 
-  // Prevent writing to sensitive system directories (Unix/Linux/macOS)
-  if (
-    process.platform !== "win32" &&
-    UNIX_SYSTEM_PATHS.some((danger) => absolutePath.startsWith(danger))
-  ) {
+  if (isSystemPath) {
     throw new Error("Cannot write to system directories");
   }
+}
 
-  // Prevent writing to Windows system directories
-  if (process.platform === "win32") {
-    const normalizedPath = absolutePath.replace(/\//g, "\\");
-    if (WINDOWS_SYSTEM_PATHS.some((danger) => normalizedPath.startsWith(danger))) {
-      throw new Error("Cannot write to system directories");
-    }
+/**
+ * Requires the destination to carry the extension of the saved format, so a
+ * save cannot replace a file of another kind, such as a shell profile or a
+ * git hook.
+ * @throws Error if the extension does not match the format
+ */
+export function validateSaveExtension(savePath: string, format: string): void {
+  const expectedExtension = `.${format}`;
+  const extension = getPlatformPath().extname(savePath).toLowerCase();
+
+  if (extension !== expectedExtension) {
+    throw new Error(
+      `Path must end with "${expectedExtension}" to save as ${format}. ` +
+        "Change the file extension or pass the matching format."
+    );
   }
 }
 

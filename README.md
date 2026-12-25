@@ -312,7 +312,7 @@ There are two tools exposed by the MCP server:
 
 2. `mermaid_save` — save the current live diagram to a path
 
-- `save_path` (string, required) — Destination path (e.g., `./docs/diagram.svg`).
+- `save_path` (string, required) — Destination path (e.g., `./docs/diagram.svg`). Its extension must match `format`.
 - `preview_id` (string, required) — Must match the `preview_id` used in `mermaid_preview`.
 - `format` (string, default `svg`) — One of `svg`, `png`, `pdf`. If the live working file for this format doesn’t exist yet, it is rendered on demand before saving.
 

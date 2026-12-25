@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `mermaid_save` requires `save_path` to end with the extension of the saved format (`.svg`, `.png` or `.pdf`) and reports an error otherwise. Before, any file name was written as given, so `diagram.png` saved without `format: "png"` held an SVG, and a save could replace a file of another kind (#259)
+
+### Fixed
+
+- The check that refuses a save into a system directory compares whole path segments and ignores letter case on Windows. `/etcetera/diagram.svg` and `C:\Windows.old\diagram.svg` are no longer refused, and `c:\windows\diagram.svg` now is (#259)
+
+### Added
+
+- `SECURITY.md` describes the security model and how to report a vulnerability (#259)
+
 ## [1.8.1] - 2026-12-21
 
 ### Security

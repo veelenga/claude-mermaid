@@ -14,6 +14,7 @@ import {
   loadDiagramOptions,
   resolveSize,
   validateSavePath,
+  validateSaveExtension,
   validateFormat,
   validateRenderOptions,
   getOpenCommand,
@@ -234,21 +235,21 @@ export async function handleMermaidSave(args: any) {
     throw new Error("preview_id parameter is required");
   }
 
-  // Validate save path to prevent path traversal attacks
+  try {
+    validateFormat(format);
+  } catch (error) {
+    return createErrorResponse(errorMessage(error));
+  }
+
   try {
     validateSavePath(savePath);
+    validateSaveExtension(savePath, format);
   } catch (error) {
     mcpLogger.error("Save path validation failed", {
       savePath,
       error: errorMessage(error),
     });
     return createErrorResponse(`Invalid save path: ${errorMessage(error)}`);
-  }
-
-  try {
-    validateFormat(format);
-  } catch (error) {
-    return createErrorResponse(errorMessage(error));
   }
 
   try {
